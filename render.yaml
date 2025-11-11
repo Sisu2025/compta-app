@@ -3,7 +3,7 @@ services:
   - type: web
     name: compta-app-backend
     runtime: python
-    region: frankfurt  # ou oregon
+    region: frankfurt
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"

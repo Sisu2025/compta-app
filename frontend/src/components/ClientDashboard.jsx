@@ -1,88 +1,217 @@
 // frontend/src/components/ClientDashboard.jsx
+import { useState, useEffect } from 'react';
+import './ClientDashboard.css';
+
 export default function ClientDashboard({ user, onLogout }) {
+  const [text, setText] = useState('');
+  const [file, setFile] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [uploadMessage, setUploadMessage] = useState('');
+  const [documents, setDocuments] = useState([]);
+
+  // Chargement des documents (optionnel)
+  useEffect(() => {
+    fetchDocuments();
+  }, []);
+
+  const fetchDocuments = async () => {
+    const token = localStorage.getItem('access_token');
+    try {
+      const res = await fetch('http://localhost:8000/documents/', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setDocuments(data);
+      }
+    } catch (err) {
+      console.error("Erreur chargement docs", err);
+    }
+  };
+
+  // ✅ handleSubmit mis à jour avec JWT
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const token = localStorage.getItem('access_token');
+    if (!token) {
+      alert("Veuillez vous reconnecter");
+      return;
+    }
+
+    const formData = new FormData();
+    let docType = '';
+
+    if (text.trim()) {
+      docType = 'text';
+      formData.append('doc_type', 'text');
+      formData.append('text_content', text);
+    } else if (file) {
+      docType = file.type.startsWith('image') ? 'image' : 'audio';
+      formData.append('doc_type', docType);
+      formData.append('file', file);
+    } else if (audioBlob) {
+      docType = 'audio';
+      formData.append('doc_type', 'audio');
+      formData.append('file', audioBlob, 'voice.webm');
+    } else {
+      alert('Veuillez entrer un texte, choisir un fichier ou enregistrer un audio.');
+      return;
+    }
+
+    setUploadMessage('📨 Envoi en cours...');
+
+    try {
+      const res = await fetch('http://localhost:8000/upload/', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`  // ✅ JWT envoyé
+        },
+        body: formData,
+      });
+
+      if (res.ok) {
+        setUploadMessage('✅ Envoyé !');
+        setText('');
+        setFile(null);
+        setAudioBlob(null);
+        setTimeout(fetchDocuments, 500);
+      } else {
+        const err = await res.json();
+        setUploadMessage(`❌ ${err.detail || 'Échec'}`);
+      }
+    } catch (err) {
+      setUploadMessage('⚠️ Erreur réseau');
+      console.error(err);
+    }
+
+    setTimeout(() => setUploadMessage(''), 3000);
+  };
+
+  // Enregistrement audio (inchangé)
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      const chunks = [];
+      mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+      mediaRecorder.onstop = () => {
+        setAudioBlob(new Blob(chunks, { type: 'audio/webm' }));
+        stream.getTracks().forEach(t => t.stop());
+      };
+      mediaRecorder.start();
+      setIsRecording(true);
+      setTimeout(() => mediaRecorder.state !== 'inactive' && mediaRecorder.stop(), 10000);
+    } catch (err) {
+      alert("Microphone non autorisé.");
+    }
+  };
+
+  // Stats
+  const total = documents.length;
+  const pending = documents.filter(d => d.status === "pending").length;
+  const validated = documents.filter(d => d.status === "validated").length;
+
   return (
-    <div style={{ padding: '20px', maxWidth: '800px', margin: '0 auto' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
-        <h1>👋 Bonjour, {user.full_name}</h1>
-        <button
-          onClick={onLogout}
-          style={{
-            background: '#dc3545',
-            color: 'white',
-            border: 'none',
-            padding: '8px 16px',
-            borderRadius: '6px',
-            cursor: 'pointer'
-          }}
-        >
-          Déconnexion
-        </button>
+    <div className="client-dashboard">
+      <header>
+        <h1>Bonjour, {user.full_name || "Client"} 👋</h1>
+        <button onClick={onLogout}>Déconnexion</button>
       </header>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-        gap: '16px',
-        marginBottom: '30px'
-      }}>
-        <div style={{ background: '#e3f2fd', padding: '20px', borderRadius: '8px' }}>
-          <h3>📊 Total</h3>
-          <p style={{ fontSize: '24px', margin: '10px 0' }}>5</p>
+      <div className="stats">
+        <div className="stat-card blue">
+          <span>Total</span>
+          <strong>{total}</strong>
+          <div className="icon">📊</div>
         </div>
-        <div style={{ background: '#fff3e0', padding: '20px', borderRadius: '8px' }}>
-          <h3>⏱️ En attente</h3>
-          <p style={{ fontSize: '24px', margin: '10px 0', color: '#e65100' }}>2</p>
+        <div className="stat-card yellow">
+          <span>En attente</span>
+          <strong>{pending}</strong>
+          <div className="icon">⏱️</div>
         </div>
-        <div style={{ background: '#e8f5e8', padding: '20px', borderRadius: '8px' }}>
-          <h3>✅ Validés</h3>
-          <p style={{ fontSize: '24px', margin: '10px 0', color: '#2e7d32' }}>3</p>
+        <div className="stat-card green">
+          <span>Validés</span>
+          <strong>{validated}</strong>
+          <div className="icon">✅</div>
         </div>
       </div>
 
-      <section style={{ background: 'white', padding: '20px', borderRadius: '8px', marginBottom: '30px' }}>
-        <h2>📤 Envoyer une pièce comptable</h2>
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-          <button style={{
-            flex: 1,
-            minWidth: '150px',
-            padding: '15px',
-            background: '#007bff',
-            color: 'white',
-            border: 'none',
-            borderRadius: '8px',
-            fontSize: '16px',
-            cursor: 'pointer'
-          }}>
-            📸 Prendre une photo
+      {/* ✅ Formulaire d'upload avec JWT */}
+      <section className="upload-section">
+        <h2>Envoyer un document</h2>
+        <form onSubmit={handleSubmit}>
+          <div className="input-group">
+            <label>📝 Message texte</label>
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Ex: Facture janvier 2025"
+              rows="2"
+            />
+          </div>
+
+          <div className="input-group">
+            <label>📸 Photo de facture</label>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => setFile(e.target.files[0])}
+            />
+          </div>
+
+          <div className="input-group">
+            <label>🎙️ Message vocal (10s max)</label>
+            <div className="recording-control">
+              {audioBlob ? (
+                <span className="recorded">✅ Audio prêt</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startRecording}
+                  disabled={isRecording}
+                  className="record-btn"
+                >
+                  {isRecording ? '🔴 Enregistrement...' : '🎤 Enregistrer'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <button type="submit" className="submit-btn">
+            Envoyer à mon comptable
           </button>
-          <button style={{
-            flex: 1,
-            minWidth: '150px',
-            padding: '15px',
-            background: '#28a745',
-            color: 'white',
-            border: 'none',
-            borderRadius: '8px',
-            fontSize: '16px',
-            cursor: 'pointer'
-          }}>
-            🎙️ Message vocal
-          </button>
-        </div>
+
+          {uploadMessage && (
+            <p className={`upload-message ${uploadMessage.includes('✅') ? 'success' : uploadMessage.includes('❌') ? 'error' : ''}`}>
+              {uploadMessage}
+            </p>
+          )}
+        </form>
       </section>
 
-      <section>
-        <h2>📁 Vos documents récents</h2>
-        <div style={{ background: 'white', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 2px 6px rgba(0,0,0,0.1)' }}>
-          <div style={{ padding: '16px', borderBottom: '1px solid #eee' }}>
-            <strong>Facture EDF</strong> • 📸 • <span style={{ color: '#e65100' }}>En attente</span>
-            <div style={{ fontSize: '0.85em', color: '#777' }}>12 avr. 2025</div>
+      <section className="documents-list">
+        <h2>Vos documents ({total})</h2>
+        {documents.length === 0 ? (
+          <p>Aucun document envoyé.</p>
+        ) : (
+          <div className="documents-grid">
+            {documents.map(doc => (
+              <div key={doc.id} className={`document-card ${doc.status}`}>
+                <div className="doc-icon">
+                  {doc.doc_type === "image" ? "🖼️" : doc.doc_type === "audio" ? "🔊" : "📝"}
+                </div>
+                <div className="doc-info">
+                  <span className="type">{doc.doc_type}</span>
+                  <span className={`status-badge ${doc.status}`}>
+                    {doc.status === "pending" ? "En attente" : "Validé"}
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
-          <div style={{ padding: '16px' }}>
-            <strong>Reçu téléphonie</strong> • 🎙️ • <span style={{ color: '#2e7d32' }}>Validé</span>
-            <div style={{ fontSize: '0.85em', color: '#777' }}>10 avr. 2025</div>
-          </div>
-        </div>
+        )}
       </section>
     </div>
   );

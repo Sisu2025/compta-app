@@ -1,78 +1,88 @@
 // frontend/src/components/Signup.jsx
-export default function Signup({ onLoginClick }) {
-  return (
-    <div style={{
-      maxWidth: '400px',
-      margin: '50px auto',
-      padding: '30px',
-      border: '1px solid #ddd',
-      borderRadius: '10px',
-      textAlign: 'center',
-      background: 'white',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-    }}>
-      <h2>👋 Bienvenue</h2>
-      <p>Inscrivez-vous pour commencer</p>
-      
-      <div style={{ marginTop: '20px' }}>
-        <button
-          onClick={() => onLoginClick({
-            id: 1,
-            full_name: "Landry Ballo",
-            phone: "+243123456789",
-            role: "merchant"
-          })}
-          style={{
-            display: 'block',
-            width: '100%',
-            padding: '12px',
-            background: '#007bff',
-            color: 'white',
-            border: 'none',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            fontSize: '16px',
-            marginBottom: '10px'
-          }}
-        >
-          🧑‍💼 S’inscrire comme Commerçant
-        </button>
+import { useState } from 'react';
+import './Signup.css';
 
-        <button
-          onClick={() => onLoginClick({
-            id: 2,
-            full_name: "Comptable Pro",
-            phone: "+243987654321",
-            role: "accountant"
-          })}
-          style={{
-            display: 'block',
-            width: '100%',
-            padding: '12px',
-            background: '#28a745',
-            color: 'white',
-            border: 'none',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            fontSize: '16px'
-          }}
-        >
-          👔 S’inscrire comme Comptable
-        </button>
+export default function Signup({ onLoginClick }) {
+  const [tab, setTab] = useState('client');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [msg, setMsg] = useState('');
+
+  // ✅ Fonction mise à jour : stocke le token JWT
+  const handleComptableLogin = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('http://localhost:8000/login-comptable/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ code, password })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        // ✅ Stocke le token + user
+        localStorage.setItem('access_token', data.access_token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        onLoginClick(data.user);
+      } else {
+        setMsg(`❌ ${data.detail || 'Erreur'}`);
+      }
+    } catch (err) {
+      setMsg('⚠️ Serveur injoignable');
+    }
+  };
+
+  const handleClientSignup = () => {
+    const mockUser = {
+      id: 1,
+      full_name: "Client Test",
+      phone: "+243123456789",
+      role: "merchant"
+    };
+    localStorage.setItem('user', JSON.stringify(mockUser));
+    onLoginClick(mockUser);
+  };
+
+  return (
+    <div className="signup-container">
+      <div className="tabs">
+        <button className={tab === 'client' ? 'active' : ''} onClick={() => setTab('client')}>🧑‍💼 Client</button>
+        <button className={tab === 'comptable' ? 'active' : ''} onClick={() => setTab('comptable')}>🔐 Accès Comptable</button>
       </div>
 
-      <p style={{ marginTop: '20px', color: '#666' }}>
-        Déjà inscrit ? <button
-          onClick={() => alert("Fonctionnalité de connexion à venir")}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: '#007bff',
-            cursor: 'pointer',
-            textDecoration: 'underline'
-          }}
-        >Se connecter</button>
-      </p>
+      {tab === 'client' && (
+        <div className="form-card">
+          <h2>S'inscrire comme Commerçant</h2>
+          <button className="btn-primary" onClick={handleClientSignup}>
+            ✅ S'inscrire
+          </button>
+        </div>
+      )}
+
+      {tab === 'comptable' && (
+        <div className="form-card">
+          <h2>Accès Comptable</h2>
+          <form onSubmit={handleComptableLogin}>
+            <input
+              type="text"
+              placeholder="Code Comptable"
+              value={code}
+              onChange={e => setCode(e.target.value)}
+              required
+            />
+            <input
+              type="password"
+              placeholder="Mot de passe"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              required
+            />
+            <button type="submit" className="btn-primary">
+              🔓 Accéder
+            </button>
+            {msg && <p className="message">{msg}</p>}
+          </form>
+        </div>
+      )}
     </div>
   );
 }
